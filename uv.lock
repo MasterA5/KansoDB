@@ -139,7 +139,7 @@ wheels = [
 ]
 
 [[package]]
-name = "kansodb-lite"
+name = "kansodb"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [
