@@ -1,7 +1,7 @@
 import argparse
 import json
 
-from kansodb.engine import KansoDBQueryLanguaje
+from kansodb.query_languaje import KansoDBQuery
 
 
 def main() -> None:
@@ -10,7 +10,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        db = KansoDBQueryLanguaje(args.db)
+        db = KansoDBQuery(args.db)
     except (OSError, ValueError) as error:
         print(f"No se pudo abrir la base: {error}")
         return
