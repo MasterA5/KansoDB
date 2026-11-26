@@ -1,7 +1,7 @@
 import argparse
 import json
 
-from kansodb_lite.engine import KansoDBQueryLanguaje
+from kansodb.engine import KansoDBQueryLanguaje
 
 
 def main() -> None:
