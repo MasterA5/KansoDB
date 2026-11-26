@@ -1,0 +1,23 @@
+[project]
+name = "kansodb"
+version = "0.0.1"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "MasterA5", email = "agustin090806090806@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "cryptography>=50.0.2",
+    "msgpack>=1.2.4",
+    "psutil>=7.2.2",
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+kansodb-lite = "kansodb_lite:main"
+kdb = "kansodb_lite:main"
+
+[build-system]
+requires = ["uv_build>=0.11.26,<0.12.0"]
+build-backend = "uv_build"

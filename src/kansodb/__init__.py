@@ -1,0 +1,1 @@
+from kansodb.cli import main
