@@ -21,6 +21,6 @@ class KDBSerializer:
         )
 
         if not isinstance(result, dict):
-            raise ValueError("Invalid KDB data")
+            raise TypeError("Invalid KDB data")
 
         return result
