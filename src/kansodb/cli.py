@@ -1,16 +1,27 @@
 import argparse
 import json
 
-from kansodb.engine import KansoDBQueryLanguaje
+from kansodb.query_languaje import KansoDBQuery
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="KansoDBLite CLI")
     parser.add_argument("db", help="Ruta del archivo .kdb")
+    parser.add_argument("-p", "--password", help="Ruta del archivo .kdb")
+    parser.add_argument("-e", "--encrypted", help="Ruta del archivo .kdb")
+    parser.add_argument("-c", "--compressed", help="Ruta del archivo .kdb")
     args = parser.parse_args()
 
+    is_encrypted = args.encrypted.lower() == "true"
+    is_compressed = args.compressed.lower() == "true"
+
     try:
-        db = KansoDBQueryLanguaje(args.db)
+        db = KansoDBQuery(
+            args.db,
+            password=args.password if args.password else None,
+            encrypted=is_encrypted if args.encrypted and args.password else False,
+            compressed=is_compressed if args.compressed else False
+        )
     except (OSError, ValueError) as error:
         print(f"No se pudo abrir la base: {error}")
         return

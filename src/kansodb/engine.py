@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
 import os
-import re
 import struct
 from pathlib import Path
 from typing import Any
@@ -14,12 +12,18 @@ load_dotenv()
 
 from cryptography.fernet import InvalidToken
 
+from kansodb.compressor import Compressor, CompressorError
 from kansodb.encrypter import KDBEncryption
 from kansodb.serializer import KDBSerializer
 from kansodb.types import _TYPES, Document, DocumentSchema
 from kansodb.utils.generate_id import generate_quick_id
 
 HEADER = struct.Struct(">4sB")
+
+FLAG_ENCRYPTED = 1 << 0
+FLAG_COMPRESSED = 1 << 1
+VALID_FLAGS = FLAG_ENCRYPTED | FLAG_COMPRESSED
+
 ENV_PASSWORD = os.getenv("KDB_PASSWORD")
 
 
@@ -31,6 +35,7 @@ class KansoDBLite:
         url: str | None = None,
         password: str | None = None,
         encrypted: bool = False,
+        compressed: bool = False,
     ):
         self.__data: Document = {}
         self.__db = Path(db)
@@ -40,6 +45,7 @@ class KansoDBLite:
         self.__cipher = None
         self.__salt = None
         self.__password = ENV_PASSWORD or password
+        self.__compressed = compressed
 
         self.__serializer = KDBSerializer()
         self.__schemas = {}
@@ -72,6 +78,10 @@ class KansoDBLite:
     @property
     def encrypted(self) -> bool:
         return self.__encrypted
+
+    @property
+    def compressed(self) -> bool:
+        return self.__compressed
 
     @property
     def schemas(self):
@@ -339,24 +349,35 @@ class KansoDBLite:
 
             binary_data = self.__serializer.encode(payload)
 
-            flags = 1 if self.__encrypted else 0
+            flags = 0
 
-            header = HEADER.pack(b"KDB1", flags)
+            if self.__compressed:
+                compressed_data = Compressor.compress(binary_data)
+
+                if compressed_data is None:
+                    return False
+
+                binary_data = compressed_data
+                flags |= FLAG_COMPRESSED
 
             if self.__encrypted:
                 if self.__cipher is None or self.__salt is None:
                     return False
 
+                flags |= FLAG_ENCRYPTED
+
                 binary_data = KDBEncryption.encrypt(binary_data, self.__cipher)
 
                 binary_data = self.__salt + binary_data
+
+            header = HEADER.pack(b"KDB1", flags)
 
             with self.db.open("wb") as f:
                 f.write(header + binary_data)
 
             return True
 
-        except (OSError, TypeError, ValueError):
+        except (OSError, TypeError, ValueError, CompressorError):
             return False
 
     def load(self) -> bool:
@@ -369,19 +390,20 @@ class KansoDBLite:
 
             magic, flags = HEADER.unpack(raw[: HEADER.size])
 
-            if magic != b"KDB1" or flags not in (0, 1):
+            if magic != b"KDB1" or flags & ~VALID_FLAGS:
                 return False
+
+            self.__encrypted = bool(flags & FLAG_ENCRYPTED)
+            self.__compressed = bool(flags & FLAG_COMPRESSED)
 
             binary_data = raw[HEADER.size :]
 
-            if flags == 1:
+            if self.__encrypted:
                 if self.__password is None:
                     raise ValueError("Database password required")
 
                 if len(binary_data) < 16:
                     return False
-
-                self.__encrypted = True
 
                 self.__salt = binary_data[:16]
 
@@ -392,9 +414,14 @@ class KansoDBLite:
                 binary_data = KDBEncryption.decrypt(binary_data[16:], self.__cipher)
 
             else:
-                self.__encrypted = False
                 self.__salt = None
                 self.__cipher = None
+
+            if self.__compressed:
+                binary_data = Compressor.decompress(binary_data, as_bytes=True)
+
+                if binary_data is None:
+                    return False
 
             decoded = self.__serializer.decode(binary_data)
 
@@ -420,141 +447,5 @@ class KansoDBLite:
         except InvalidToken:
             raise ValueError("Incorrect password or corrupted database")
 
-        except (OSError, struct.error, TypeError, ValueError):
+        except (OSError, struct.error, TypeError, ValueError, CompressorError):
             return False
-
-class KansoDBQueryLanguaje(KansoDBLite):
-    """Interfaz de comandos sobre KansoDBLite."""
-
-    def _parse_json(self, text: str) -> tuple[Any, str]:
-        """Lee un valor JSON inicial y devuelve (valor, texto_restante)."""
-        try:
-            value, end = json.JSONDecoder().raw_decode(text.lstrip())
-        except json.JSONDecodeError as error:
-            raise ValueError(f"JSON inválido: {error.msg}") from error
-
-        leading_spaces = len(text) - len(text.lstrip())
-        return value, text[leading_spaces + end :].strip()
-
-    def execute(self, query: str) -> Any:
-        if not isinstance(query, str):
-            raise TypeError("El comando debe ser un string")
-
-        query = query.strip()
-        if not query:
-            raise ValueError("El comando no puede estar vacío")
-
-        command, _, args = query.partition(" ")
-        command = command.upper()
-        args = args.strip()
-
-        if command == "GET":
-            if not args:
-                raise ValueError("Uso: GET coleccion.objeto")
-            return self.get(args)
-
-        if command == "SET":
-            match = re.match(r"^(\S+)\s+(.+)$", args, re.DOTALL)
-            if not match:
-                raise ValueError(
-                    'Uso: SET coleccion.objeto {"campo": "valor"} [SCHEMA nombre]'
-                )
-
-            key, raw_value = match.groups()
-            value, remaining = self._parse_json(raw_value)
-
-            if not isinstance(value, dict):
-                raise TypeError("SET requiere un objeto JSON")
-
-            schema = None
-            if remaining:
-                schema_match = re.fullmatch(
-                    r"SCHEMA\s+([A-Za-z_]\w*)",
-                    remaining,
-                    re.IGNORECASE,
-                )
-                if not schema_match:
-                    raise ValueError("Después del JSON se esperaba: SCHEMA nombre")
-                schema = schema_match.group(1)
-
-            result = self.set(key, value, schema=schema)
-            if not self.save():
-                raise OSError("No se pudo guardar la base de datos")
-            return result
-
-        if command == "DEFINE":
-            match = re.match(
-                r"^SCHEMA\s+([A-Za-z_]\w*)\s+(.+)$",
-                args,
-                re.IGNORECASE | re.DOTALL,
-            )
-            if not match:
-                raise ValueError(
-                    'Uso: DEFINE SCHEMA nombre {"campo": "tipo"}'
-                )
-
-            schema_name, raw_schema = match.groups()
-            schema, remaining = self._parse_json(raw_schema)
-
-            if remaining:
-                raise ValueError("Hay texto adicional después del esquema")
-            if not isinstance(schema, dict):
-                raise TypeError("El esquema debe ser un objeto JSON")
-
-            return self.register_schema(schema_name, schema)
-
-        if command in {"FIND", "FINDALL"}:
-            match = re.match(r"^(\S+)\s+(.+)$", args, re.DOTALL)
-            if not match:
-                raise ValueError(
-                    f'Uso: {command} coleccion {{"campo": "valor"}}'
-                )
-
-            collection, raw_query = match.groups()
-            filters, remaining = self._parse_json(raw_query)
-
-            if remaining:
-                raise ValueError("Hay texto adicional después del filtro")
-            if not isinstance(filters, dict):
-                raise TypeError("El filtro debe ser un objeto JSON")
-
-            if command == "FIND":
-                return self.find(collection, filters)
-
-            return self.findall(collection, filters)
-
-        if command == "UPDATE":
-            match = re.match(r"^(\S+)\s+(.+)$", args, re.DOTALL)
-            if not match:
-                raise ValueError(
-                    'Uso: UPDATE coleccion.objeto {"campo": "nuevo valor"}'
-                )
-
-            key, raw_values = match.groups()
-            values, remaining = self._parse_json(raw_values)
-
-            if remaining:
-                raise ValueError("Hay texto adicional después del objeto")
-            if not isinstance(values, dict):
-                raise TypeError("UPDATE requiere un objeto JSON")
-
-            updated = self.update(key, values)
-            if updated and not self.save():
-                raise OSError("No se pudo guardar la base de datos")
-            return updated
-
-        if command == "DELETE":
-            if not args:
-                raise ValueError("Uso: DELETE coleccion.objeto")
-
-            deleted = self.delete(args)
-            if deleted and not self.save():
-                raise OSError("No se pudo guardar la base de datos")
-            return deleted
-
-        if command == "SAVE":
-            if args:
-                raise ValueError("Uso: SAVE")
-            return self.save()
-
-        raise ValueError(f"Comando desconocido: {command}")
