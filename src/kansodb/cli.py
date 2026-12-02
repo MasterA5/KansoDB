@@ -12,8 +12,8 @@ def main() -> None:
     parser.add_argument("-c", "--compressed", help="Ruta del archivo .kdb")
     args = parser.parse_args()
 
-    is_encrypted = args.encrypted.lower() == "true"
-    is_compressed = args.compressed.lower() == "true"
+    is_encrypted = args.encrypted.lower() == "true" if args.encrypted is not None else False
+    is_compressed = args.compressed.lower() == "true" if args.compressed is not None else False
 
     try:
         db = KansoDBQuery(
