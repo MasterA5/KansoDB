@@ -12,12 +12,18 @@ load_dotenv()
 
 from cryptography.fernet import InvalidToken
 
+from kansodb.compressor import Compressor, CompressorError
 from kansodb.encrypter import KDBEncryption
 from kansodb.serializer import KDBSerializer
 from kansodb.types import _TYPES, Document, DocumentSchema
 from kansodb.utils.generate_id import generate_quick_id
 
 HEADER = struct.Struct(">4sB")
+
+FLAG_ENCRYPTED = 1 << 0
+FLAG_COMPRESSED = 1 << 1
+VALID_FLAGS = FLAG_ENCRYPTED | FLAG_COMPRESSED
+
 ENV_PASSWORD = os.getenv("KDB_PASSWORD")
 
 
@@ -29,6 +35,7 @@ class KansoDBLite:
         url: str | None = None,
         password: str | None = None,
         encrypted: bool = False,
+        compressed: bool = False,
     ):
         self.__data: Document = {}
         self.__db = Path(db)
@@ -38,6 +45,7 @@ class KansoDBLite:
         self.__cipher = None
         self.__salt = None
         self.__password = ENV_PASSWORD or password
+        self.__compressed = compressed
 
         self.__serializer = KDBSerializer()
         self.__schemas = {}
@@ -70,6 +78,10 @@ class KansoDBLite:
     @property
     def encrypted(self) -> bool:
         return self.__encrypted
+
+    @property
+    def compressed(self) -> bool:
+        return self.__compressed
 
     @property
     def schemas(self):
@@ -337,24 +349,35 @@ class KansoDBLite:
 
             binary_data = self.__serializer.encode(payload)
 
-            flags = 1 if self.__encrypted else 0
+            flags = 0
 
-            header = HEADER.pack(b"KDB1", flags)
+            if self.__compressed:
+                compressed_data = Compressor.compress(binary_data)
+
+                if compressed_data is None:
+                    return False
+
+                binary_data = compressed_data
+                flags |= FLAG_COMPRESSED
 
             if self.__encrypted:
                 if self.__cipher is None or self.__salt is None:
                     return False
 
+                flags |= FLAG_ENCRYPTED
+
                 binary_data = KDBEncryption.encrypt(binary_data, self.__cipher)
 
                 binary_data = self.__salt + binary_data
+
+            header = HEADER.pack(b"KDB1", flags)
 
             with self.db.open("wb") as f:
                 f.write(header + binary_data)
 
             return True
 
-        except (OSError, TypeError, ValueError):
+        except (OSError, TypeError, ValueError, CompressorError):
             return False
 
     def load(self) -> bool:
@@ -367,19 +390,20 @@ class KansoDBLite:
 
             magic, flags = HEADER.unpack(raw[: HEADER.size])
 
-            if magic != b"KDB1" or flags not in (0, 1):
+            if magic != b"KDB1" or flags & ~VALID_FLAGS:
                 return False
+
+            self.__encrypted = bool(flags & FLAG_ENCRYPTED)
+            self.__compressed = bool(flags & FLAG_COMPRESSED)
 
             binary_data = raw[HEADER.size :]
 
-            if flags == 1:
+            if self.__encrypted:
                 if self.__password is None:
                     raise ValueError("Database password required")
 
                 if len(binary_data) < 16:
                     return False
-
-                self.__encrypted = True
 
                 self.__salt = binary_data[:16]
 
@@ -390,9 +414,14 @@ class KansoDBLite:
                 binary_data = KDBEncryption.decrypt(binary_data[16:], self.__cipher)
 
             else:
-                self.__encrypted = False
                 self.__salt = None
                 self.__cipher = None
+
+            if self.__compressed:
+                binary_data = Compressor.decompress(binary_data, as_bytes=True)
+
+                if binary_data is None:
+                    return False
 
             decoded = self.__serializer.decode(binary_data)
 
@@ -418,5 +447,5 @@ class KansoDBLite:
         except InvalidToken:
             raise ValueError("Incorrect password or corrupted database")
 
-        except (OSError, struct.error, TypeError, ValueError):
+        except (OSError, struct.error, TypeError, ValueError, CompressorError):
             return False
