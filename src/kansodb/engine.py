@@ -207,30 +207,34 @@ class KansoDB:
         return obj_id
 
     def get(self, key: str) -> Any | None:
-        collection, obj = self._split_parts(key)
+        collection, separator, path = key.partition(".")
+
         col_data = self.__data.get(collection)
 
         if col_data is None:
             return None
 
-        if not obj:
+        if not separator or not path:
             return col_data
 
-        if ":" in obj:
-            safe_name, field = self._split_obj_fields(obj)
-            target_obj = col_data.get(safe_name)
+        parts = path.replace(":", ".").split(".")
+        target = col_data.get(parts[0])
 
-            if not isinstance(target_obj, dict):
+        if len(parts) == 1:
+            return target
+
+        for field in parts[1:]:
+            if not isinstance(target, dict):
                 raise ValueError(
                     "You cannot access a field from a non-existent or non-dict object"
                 )
 
-            if field not in target_obj:
+            if field not in target:
                 raise ValueError(f"Invalid Reference To Field: {field}")
 
-            return target_obj[field]
+            target = target[field]
 
-        return col_data.get(obj)
+        return target
 
     def get_colecction(self, key: str):
 
