@@ -132,8 +132,64 @@ def test_get_field_errors(db):
     with pytest.raises(ValueError, match="Invalid Reference To Field"):
         db.get("users.u1:missing")
 
-    with pytest.raises(ValueError, match="non-existent or non-dict"):
+    with pytest.raises(TypeError, match="non-existent or non-dict"):
         db.get("users.missing:name")
+
+
+# ---------------------------------------------------------------------------
+# Subcolecciones
+# ---------------------------------------------------------------------------
+
+
+def test_get_nested_subcollection_field(db):
+    db.set(
+        "users.user1",
+        {
+            "name": "agus",
+            "account": {
+                "username": "aaguss",
+                "email": "agus@gmail.com",
+                "preferences": {"theme": "dark"},
+            },
+        },
+    )
+
+    assert db.get("users.user1:account.preferences:theme") == "dark"
+
+
+def test_get_nested_subcollection_object(db):
+    db.set(
+        "users.user1",
+        {"account": {"username": "aaguss", "preferences": {"theme": "dark"}}},
+    )
+
+    assert db.get("users.user1:account.preferences") == {"theme": "dark"}
+    assert db.get("users.user1:account") == {
+        "username": "aaguss",
+        "preferences": {"theme": "dark"},
+    }
+
+
+def test_get_nested_subcollection_accepts_mixed_separators(db):
+    db.set("users.user1", {"account": {"preferences": {"theme": "dark"}}})
+
+    assert db.get("users.user1:account.preferences.theme") == "dark"
+    assert db.get("users.user1.account.preferences.theme") == "dark"
+
+
+def test_get_nested_subcollection_errors(db):
+    db.set("users.user1", {"name": "agus", "account": {"username": "aaguss"}})
+
+    with pytest.raises(ValueError, match="Invalid Reference To Field"):
+        db.get("users.user1:account.missing")
+
+    with pytest.raises(TypeError, match="non-existent or non-dict"):
+        db.get("users.user1:name.foo")
+
+    with pytest.raises(TypeError, match="non-existent or non-dict"):
+        db.get("users.missing:account.theme")
+
+    assert db.get("users.missing") is None
 
 
 def test_update_document(db):

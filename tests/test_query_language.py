@@ -42,6 +42,15 @@ def test_get_whole_collection(db):
     assert collection["u2"]["name"] == "luis"
 
 
+def test_get_nested_subcollection(db):
+    db.execute(
+        'SET users.user1 {"name": "agus", "account": {"preferences": {"theme": "dark"}}}'
+    )
+
+    assert db.execute("GET users.user1:account.preferences:theme") == "dark"
+    assert db.execute("GET users.user1:account.preferences") == {"theme": "dark"}
+
+
 def test_set_with_schema(db):
     db.execute('DEFINE SCHEMA User {"name": "string", "age": "int"}')
 

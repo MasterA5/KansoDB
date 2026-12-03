@@ -225,7 +225,7 @@ class KansoDB:
 
         for field in parts[1:]:
             if not isinstance(target, dict):
-                raise ValueError(
+                raise TypeError(
                     "You cannot access a field from a non-existent or non-dict object"
                 )
 
