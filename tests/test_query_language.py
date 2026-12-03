@@ -32,6 +32,16 @@ def test_get_missing_returns_none(db):
     assert db.execute("GET users.missing") is None
 
 
+def test_get_whole_collection(db):
+    db.execute('SET users.u1 {"name": "ana"}')
+    db.execute('SET users.u2 {"name": "luis"}')
+
+    collection = db.execute("GET users")
+
+    assert set(collection) == {"u1", "u2"}
+    assert collection["u2"]["name"] == "luis"
+
+
 def test_set_with_schema(db):
     db.execute('DEFINE SCHEMA User {"name": "string", "age": "int"}')
 

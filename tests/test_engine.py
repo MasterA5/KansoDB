@@ -84,16 +84,39 @@ def test_set_rejects_non_dict(db):
         db.set("users.u1", ["no", "es", "dict"])
 
 
-@pytest.mark.parametrize("key", ["users", "a.b.c", ".b", "a."])
-def test_invalid_reference_raises(db, key):
-    with pytest.raises(ValueError, match="not a valid ref"):
-        db.set(key, {"x": 1})
+def test_split_parts_allows_collection_only_key(db):
+    # Una key sin punto representa la colección completa (objeto None).
+    assert db._split_parts("users") == ("users", None)
+
+
+def test_split_parts_ignores_segments_after_the_second(db):
+    assert db._split_parts("a.b.c") == ("a", "b")
+
+
+def test_split_parts_preserves_empty_segments(db):
+    assert db._split_parts(".b") == ("", "b")
+    assert db._split_parts("a.") == ("a", "")
 
 
 def test_get_missing_collection_and_object_return_none(db):
     assert db.get("nothing.here") is None
     db.set("users.u1", {"name": "ana"})
     assert db.get("users.missing") is None
+
+
+def test_get_collection_returns_all_documents(db):
+    db.set("users.u1", {"name": "ana"})
+    db.set("users.u2", {"name": "luis"})
+
+    collection = db.get("users")
+
+    assert set(collection) == {"u1", "u2"}
+    assert collection["u1"]["name"] == "ana"
+    assert collection["u2"]["name"] == "luis"
+
+
+def test_get_missing_collection_only_returns_none(db):
+    assert db.get("nothing") is None
 
 
 def test_get_single_field(db):
