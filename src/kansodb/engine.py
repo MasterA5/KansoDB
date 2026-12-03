@@ -27,7 +27,7 @@ VALID_FLAGS = FLAG_ENCRYPTED | FLAG_COMPRESSED
 ENV_PASSWORD = os.getenv("KDB_PASSWORD")
 
 
-class KansoDBLite:
+class KansoDB:
     def __init__(
         self,
         db: Path | str,

@@ -2,11 +2,11 @@ import json
 import re
 from typing import Any
 
-from kansodb.engine import KansoDBLite
+from kansodb.engine import KansoDB
 
 
-class KansoDBQuery(KansoDBLite):
-    """Interfaz de comandos sobre KansoDBLite."""
+class KansoDBQuery(KansoDB):
+    """Interfaz de comandos sobre KansoDB."""
 
     def _parse_json(self, text: str) -> tuple[Any, str]:
         """Lee un valor JSON inicial y devuelve (valor, texto_restante)."""

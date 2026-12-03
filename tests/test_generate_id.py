@@ -1,6 +1,6 @@
 import pytest
 
-from kansodb.engine import KansoDBLite
+from kansodb.engine import KansoDB
 from kansodb.utils.generate_id import generate_quick_id
 
 
@@ -29,7 +29,7 @@ def test_invalid_length_raises(length):
 
 
 def test_engine_safe_id_wrapper():
-    value = KansoDBLite.generate_safe_id(length=12, prefix="doc")
+    value = KansoDB.generate_safe_id(length=12, prefix="doc")
 
     assert value.startswith("doc-")
     assert len(value) == len("doc-") + 12

@@ -1,6 +1,6 @@
 import pytest
 
-from kansodb.engine import HEADER, KansoDBLite
+from kansodb.engine import HEADER, KansoDB
 from kansodb.serializer import KDBSerializer
 
 
@@ -11,7 +11,7 @@ def db_path(tmp_path):
 
 @pytest.fixture
 def db(db_path):
-    return KansoDBLite(db_path)
+    return KansoDB(db_path)
 
 
 def write_raw(path, magic, flags, payload):
@@ -35,7 +35,7 @@ def test_creates_database_file_with_header(db_path, db):
 
 
 def test_properties(db_path):
-    db = KansoDBLite(db_path, url="http://localhost")
+    db = KansoDB(db_path, url="http://localhost")
 
     assert db.db == db_path
     assert db.url == "http://localhost"
@@ -45,7 +45,7 @@ def test_properties(db_path):
 def test_creates_missing_parent_directories(tmp_path):
     nested = tmp_path / "a" / "b" / "deep.kdb"
 
-    db = KansoDBLite(nested)
+    db = KansoDB(nested)
 
     assert nested.exists()
     assert db.get("users.u1") is None
@@ -199,7 +199,7 @@ def test_findall_returns_all_matches(db):
 def test_register_schema_and_persist(db_path, db):
     assert db.register_schema("User", {"name": "string", "age": {"type": "integer"}}) is True
 
-    reloaded = KansoDBLite(db_path)
+    reloaded = KansoDB(db_path)
 
     assert reloaded.schemas["User"] == {"name": "string", "age": {"type": "integer"}}
 
@@ -313,7 +313,7 @@ def test_save_and_reload_plain_database(db_path, db):
 
     assert db.save() is True
 
-    reloaded = KansoDBLite(db_path)
+    reloaded = KansoDB(db_path)
 
     assert reloaded.get("users.u1")["name"] == "ana"
     assert len(reloaded.findall("users", {})) == 2
@@ -325,7 +325,7 @@ def test_load_legacy_payload_without_format_key(db_path):
     payload = KDBSerializer.encode({"users": {"u1": {"name": "legacy"}}})
     write_raw(db_path, b"KDB1", 0, payload)
 
-    db = KansoDBLite(db_path)
+    db = KansoDB(db_path)
 
     assert db.get("users.u1") == {"name": "legacy"}
     assert db.schemas == {}
@@ -336,23 +336,23 @@ def test_load_rejects_invalid_files(tmp_path):
     empty.write_bytes(b"")
 
     with pytest.raises(ValueError, match="Unable to load"):
-        KansoDBLite(empty)
+        KansoDB(empty)
 
     short = tmp_path / "short.kdb"
     short.write_bytes(b"KDB")
 
     with pytest.raises(ValueError, match="Unable to load"):
-        KansoDBLite(short)
+        KansoDB(short)
 
     bad_magic = write_raw(tmp_path / "magic.kdb", b"XXXX", 0, KDBSerializer.encode({}))
 
     with pytest.raises(ValueError, match="Unable to load"):
-        KansoDBLite(bad_magic)
+        KansoDB(bad_magic)
 
     bad_flags = write_raw(tmp_path / "flags.kdb", b"KDB1", 0b100, KDBSerializer.encode({}))
 
     with pytest.raises(ValueError, match="Unable to load"):
-        KansoDBLite(bad_flags)
+        KansoDB(bad_flags)
 
 
 # ---------------------------------------------------------------------------
@@ -362,39 +362,39 @@ def test_load_rejects_invalid_files(tmp_path):
 
 def test_encrypted_database_requires_password(db_path):
     with pytest.raises(ValueError, match="Password is required"):
-        KansoDBLite(db_path, encrypted=True)
+        KansoDB(db_path, encrypted=True)
 
 
 def test_encrypted_database_roundtrip(db_path):
-    db = KansoDBLite(db_path, encrypted=True, password="secret")
+    db = KansoDB(db_path, encrypted=True, password="secret")
     db.set("users.u1", {"name": "ana"})
     db.save()
 
     raw = db_path.read_bytes()
     assert raw[4] & 1  # FLAG_ENCRYPTED
 
-    reloaded = KansoDBLite(db_path, password="secret")
+    reloaded = KansoDB(db_path, password="secret")
 
     assert reloaded.encrypted is True
     assert reloaded.get("users.u1")["name"] == "ana"
 
 
 def test_encrypted_database_wrong_password(db_path):
-    db = KansoDBLite(db_path, encrypted=True, password="secret")
+    db = KansoDB(db_path, encrypted=True, password="secret")
     db.set("users.u1", {"name": "ana"})
     db.save()
 
     with pytest.raises(ValueError, match="Incorrect password or corrupted"):
-        KansoDBLite(db_path, password="wrong")
+        KansoDB(db_path, password="wrong")
 
 
 def test_encrypted_database_without_password_on_load(db_path):
-    db = KansoDBLite(db_path, encrypted=True, password="secret")
+    db = KansoDB(db_path, encrypted=True, password="secret")
     db.save()
 
     # Sin contraseña la base cifrada no debe abrir.
     with pytest.raises(ValueError):
-        KansoDBLite(db_path)
+        KansoDB(db_path)
 
 
 # ---------------------------------------------------------------------------
@@ -403,28 +403,28 @@ def test_encrypted_database_without_password_on_load(db_path):
 
 
 def test_compressed_database_roundtrip(db_path):
-    db = KansoDBLite(db_path, compressed=True)
+    db = KansoDB(db_path, compressed=True)
     db.set("users.u1", {"name": "ana"})
     assert db.save() is True
 
     raw = db_path.read_bytes()
     assert raw[4] & 2  # FLAG_COMPRESSED
 
-    reloaded = KansoDBLite(db_path)
+    reloaded = KansoDB(db_path)
 
     assert reloaded.compressed is True
     assert reloaded.get("users.u1")["name"] == "ana"
 
 
 def test_encrypted_and_compressed_database_roundtrip(db_path):
-    db = KansoDBLite(db_path, encrypted=True, compressed=True, password="secret")
+    db = KansoDB(db_path, encrypted=True, compressed=True, password="secret")
     db.set("users.u1", {"name": "ana"})
     assert db.save() is True
 
     raw = db_path.read_bytes()
     assert raw[4] == 3  # ambos flags
 
-    reloaded = KansoDBLite(db_path, password="secret")
+    reloaded = KansoDB(db_path, password="secret")
 
     assert reloaded.encrypted is True
     assert reloaded.compressed is True

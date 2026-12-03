@@ -5,7 +5,7 @@ from kansodb.query_languaje import KansoDBQuery
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="KansoDBLite CLI")
+    parser = argparse.ArgumentParser(description="KansoDB CLI")
     parser.add_argument("db", help="Ruta del archivo .kdb")
     parser.add_argument("-p", "--password", help="Ruta del archivo .kdb")
     parser.add_argument("-e", "--encrypted", help="Ruta del archivo .kdb")
@@ -26,7 +26,7 @@ def main() -> None:
         print(f"No se pudo abrir la base: {error}")
         return
 
-    print("KansoDBLite CLI — escribe HELP para ver comandos o EXIT para salir")
+    print("KansoDB CLI — escribe HELP para ver comandos o EXIT para salir")
 
     while True:
         try:

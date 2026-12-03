@@ -3,7 +3,7 @@ import sys
 import pytest
 
 from kansodb import cli
-from kansodb.engine import KansoDBLite
+from kansodb.engine import KansoDB
 
 
 def run_cli(monkeypatch, argv, inputs):
@@ -19,7 +19,7 @@ def test_help_and_exit(monkeypatch, tmp_path, capsys):
     run_cli(monkeypatch, [str(db_path), "-e", "false", "-c", "false"], ["HELP", "EXIT"])
 
     out = capsys.readouterr().out
-    assert "KansoDBLite CLI" in out
+    assert "KansoDB CLI" in out
     assert "SET coleccion.objeto" in out
     assert "CLI cerrada." in out
     assert db_path.exists()
@@ -36,7 +36,7 @@ def test_set_and_get_from_cli(monkeypatch, tmp_path, capsys):
 
     out = capsys.readouterr().out
     assert '"name": "ana"' in out
-    assert KansoDBLite(db_path).get("users.u1")["name"] == "ana"
+    assert KansoDB(db_path).get("users.u1")["name"] == "ana"
 
 
 def test_command_error_is_reported(monkeypatch, tmp_path, capsys):
@@ -81,7 +81,7 @@ def test_encrypted_and_compressed_database_from_cli(monkeypatch, tmp_path, capsy
         ['SET users.u1 {"name": "ana"}', "EXIT"],
     )
 
-    reloaded = KansoDBLite(db_path, password="secret")
+    reloaded = KansoDB(db_path, password="secret")
 
     assert reloaded.encrypted is True
     assert reloaded.compressed is True
@@ -96,5 +96,5 @@ def test_flags_are_optional(monkeypatch, tmp_path, capsys):
     run_cli(monkeypatch, [str(db_path)], ["EXIT"])
 
     out = capsys.readouterr().out
-    assert "KansoDBLite CLI" in out
+    assert "KansoDB CLI" in out
     assert db_path.exists()
