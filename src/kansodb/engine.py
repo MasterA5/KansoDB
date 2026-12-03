@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import random
 import struct
 from pathlib import Path
 from typing import Any
@@ -94,8 +95,8 @@ class KansoDBLite:
     def _split_parts(self, key: str) -> tuple[str, str]:
         parts = key.split(".")
 
-        if len(parts) != 2 or not parts[0] or not parts[1]:
-            raise ValueError(f"'{key}' is not a valid ref, use 'collection.object'")
+        if len(parts) < 2:
+            return parts[0], None
 
         return parts[0], parts[1]
 
@@ -212,6 +213,9 @@ class KansoDBLite:
 
         if col_data is None:
             return None
+
+        if not obj:
+            return col_data
 
         if ":" in obj:
             safe_name, field = self._split_obj_fields(obj)
