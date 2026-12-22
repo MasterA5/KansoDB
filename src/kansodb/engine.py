@@ -189,6 +189,11 @@ class KansoDB:
         if not isinstance(value, dict):
             raise TypeError("El valor debe ser un diccionario")
 
+        doc = self.get(key)
+
+        if doc:
+            return doc
+
         collection, obj = self._split_parts(key)
 
         document = value.copy()
