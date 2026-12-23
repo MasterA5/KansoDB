@@ -316,11 +316,11 @@ class KansoDB:
 
         return True
 
-    def register_schema(self, schema_name: str, schema: DocumentSchema) -> bool:
+    def register_schema(self, schema_name: str, schema: DocumentSchema, overwrite: bool = True) -> bool:
         if not schema_name:
             raise ValueError("Schema name cannot be empty")
 
-        if schema_name in self.__schemas:
+        if schema_name in self.__schemas and not overwrite:
             return False
 
         if not isinstance(schema, dict):
